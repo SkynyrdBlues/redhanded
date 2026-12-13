@@ -2,6 +2,9 @@
 !/README.md
 !/.gitignore
 !/LICENSE
+!/tests/
+/tests/*
+!/tests/test_extract.py
 
 .DS_Store
 .AppleDouble
