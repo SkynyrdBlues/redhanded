@@ -2,6 +2,10 @@
 !/README.md
 !/.gitignore
 !/LICENSE
+!/prototype/
+/prototype/*
+!/prototype/images.py
+!/prototype/http_probe.cherri
 !/tests/
 /tests/*
 !/tests/test_extract.py

@@ -1,0 +1,16 @@
+#include 'actions/web'
+#include 'actions/text'
+#include 'actions/crypto'
+#define name redhanded-http
+#define inputs text, url
+#define noinput stopwith "Pass a URL."
+const target = getText(ShortcutInput)
+const page = downloadURL(target, {
+    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
+    "Accept": "text/html,application/xhtml+xml"
+})
+const bytes = base64Encode(page)
+const decoded = base64Decode(bytes)
+const plainFile = setName(decoded, "page.txt", true)
+const html = getText(plainFile)
+output(html)
