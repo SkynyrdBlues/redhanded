@@ -5,7 +5,7 @@
 !/prototype/
 /prototype/*
 !/prototype/images.py
-!/prototype/http_probe.cherri
+!/prototype/download.cherri
 !/tests/
 /tests/*
 !/tests/test_extract.py
