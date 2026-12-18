@@ -1,3 +1,4 @@
+#include 'actions/photos'
 #include 'actions/web'
 #include 'actions/text'
 #include 'actions/crypto'
@@ -67,4 +68,5 @@ if recognized == 0 {
     alert("无法获取原图或图片格式暂不支持。")
     stop()
 }
-quicklook(photo)
+savePhoto(photo)
+stop()
