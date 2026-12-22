@@ -50,23 +50,27 @@ if imageCount == 0 {
     alert("笔记中没有图片。")
     stop()
 }
-const first = getFirstItem(images)
-const image = getDictionary(first)
-const key = getValue(image, "fileId")
-const keyText = getText(key)
-const valid = matchText("^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$", keyText)
-const validCount = count(valid)
-if validCount != 1 {
-    alert("无法获取原图地址。")
-    stop()
+@position = 0
+for item in images {
+    @position += 1
+    const image = getDictionary(@item)
+    const key = getValue(image, "fileId")
+    const keyText = getText(key)
+    const valid = matchText("^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$", keyText)
+    const validCount = count(valid)
+    if validCount != 1 {
+        alert("第{@position}张图片没有可用的原图地址，已停止。")
+        stop()
+    }
+    const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
+    const encoded = base64Encode(photo)
+    const signature = matchText("^(/9j/|iVBORw0KGgo)", encoded)
+    const recognized = count(signature)
+    if recognized == 0 {
+        alert("第{@position}张原图下载失败或格式不支持，已停止。")
+        stop()
+    }
+    savePhoto(photo)
+    nothing()
 }
-const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
-const encoded = base64Encode(photo)
-const signature = matchText("^(/9j/|iVBORw0KGgo)", encoded)
-const recognized = count(signature)
-if recognized == 0 {
-    alert("无法获取原图或图片格式暂不支持。")
-    stop()
-}
-savePhoto(photo)
 stop()
