@@ -40,8 +40,55 @@ const noteValue = getValue(data, "noteData")
 const note = getDictionary(noteValue)
 const kind = getValue(note, "type")
 const kindText = getText(kind)
+if kindText == "video" {
+    const videoValue = getValue(note, "video")
+    const video = getDictionary(videoValue)
+    const consumerValue = getValue(video, "consumer")
+    @originKey = ""
+    if consumerValue {
+        const consumer = getDictionary(consumerValue)
+        const origin = getValue(consumer, "originVideoKey")
+        @originKey = getText(origin)
+    }
+    @videoURL: text
+    if @originKey {
+        const keys = matchText("^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:[.]mp4)?$", @originKey)
+        const keyCount = count(keys)
+        if keyCount != 1 {
+            alert("原视频地址无效。")
+            stop()
+        }
+        @videoURL = "https://sns-video-bd.xhscdn.com/{@originKey}"
+    } else {
+        const mediaValue = getValue(video, "media")
+        const media = getDictionary(mediaValue)
+        const streamsValue = getValue(media, "stream")
+        const streams = getDictionary(streamsValue)
+        const tracks = getValue(streams, "h264")
+        const trackCount = count(tracks)
+        if trackCount == 0 {
+            alert("无法获取视频地址。")
+            stop()
+        }
+        const track = getFirstItem(tracks)
+        const stream = getDictionary(track)
+        const master = getValue(stream, "masterUrl")
+        const streamURL = getText(master)
+        @videoURL = replaceText("^http://", "https://", streamURL, true, true)
+    }
+    const urls = matchText("^https://[a-zA-Z0-9-]+[.]xhscdn[.]com/[^\\s]+$", @videoURL)
+    const urlCount = count(urls)
+    if urlCount != 1 {
+        alert("无法获取视频地址。")
+        stop()
+    }
+    const movie = downloadURL(@videoURL)
+    const file = setName(movie, "redhanded.mp4", true)
+    savePhoto(file)
+    stop()
+}
 if kindText != "normal" {
-    alert("仅支持图文笔记。")
+    alert("暂不支持这种笔记。")
     stop()
 }
 const images = getValue(note, "imageList")
