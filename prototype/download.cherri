@@ -1,3 +1,4 @@
+#include 'actions/documents'
 #include 'actions/photos'
 #include 'actions/images'
 #include 'actions/math'
@@ -166,7 +167,71 @@ for item in images {
         alert("第{@position}张原图下载失败或格式不支持，已停止。")
         stop()
     }
-    savePhoto(photo)
+    const live = getValue(image, "livePhoto")
+    const liveText = getText(live)
+    const liveFlags = matchText("(?i)^(1|true|yes|是)$", liveText)
+    const isLive = count(liveFlags)
+    if isLive == 1 {
+        const streamValue = getValue(image, "stream")
+        const liveStreams = getDictionary(streamValue)
+        @clipURL = ""
+        @clipSize = 0
+        const liveCodecs = splitText("h264,h265", ",")
+        for liveCodec in liveCodecs {
+            const clips = getValue(liveStreams, "{@liveCodec}")
+            for clip in clips {
+                if @clipSize == 0 {
+                    const entry = getDictionary(@clip)
+                    const source = getValue(entry, "masterUrl")
+                    const address = getText(source)
+                    const matchesURL = matchText("^https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/[^?\\s]+[.]mp4(?:[?]\\S*)?$", address)
+                    const foundURL = count(matchesURL)
+                    if foundURL == 1 {
+                        const size = getValue(entry, "size")
+                        @clipSize = getNumbers(size)
+                        @clipURL = replaceText("^http://", "https://", address, true, true)
+                    }
+                }
+            }
+        }
+        if @clipSize < 1 {
+            alert("找不到第{@position}张实况照片的视频。")
+            stop()
+        }
+        const motion = downloadURL(@clipURL)
+        const motion64 = base64Encode(motion)
+        const clean = replaceText("[=\\s]", "", motion64, true, true)
+        const letters = count(clean, "Characters")
+        const total = letters * 0.75
+        const received = floor(total)
+        if received != @clipSize {
+            alert("第{@position}张实况照片的视频不完整。")
+            stop()
+        }
+        const noteID = getValue(note, "noteId")
+        const ids = matchText("^[a-fA-F0-9]+$", "{noteID}")
+        const idCount = count(ids)
+        if idCount != 1 {
+            alert("无法识别笔记编号。")
+            stop()
+        }
+        const index = replaceText("^([0-9])$", "0$1", "{@position}", true, true)
+        const pair = "{noteID}-{index}"
+        @extension = "jpg"
+        if encoded beginsWith "iVBOR" {
+            @extension = "png"
+        }
+        if encoded beginsWith "R0lG" {
+            @extension = "gif"
+        }
+        if encoded beginsWith "UklG" {
+            @extension = "webp"
+        }
+        saveFile("{pair}.{@extension}", photo)
+        saveFile("{pair}.mp4", motion)
+    } else {
+        savePhoto(photo)
+    }
     nothing()
 }
 stop()
