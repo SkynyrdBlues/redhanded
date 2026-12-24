@@ -160,7 +160,7 @@ for item in images {
     }
     const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
     const encoded = base64Encode(photo)
-    const signature = matchText("^(/9j/|iVBORw0KGgo)", encoded)
+    const signature = matchText("^(/9j/|iVBORw0KGgo|R0lGOD[dl]h|(?-i:UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+]))", encoded)
     const recognized = count(signature)
     if recognized == 0 {
         alert("第{@position}张原图下载失败或格式不支持，已停止。")
