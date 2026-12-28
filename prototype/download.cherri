@@ -22,7 +22,7 @@ if linkCount == 0 {
     const urlsInText = matchText("(?i)https?://", inputText)
     const urlTotal = count(urlsInText)
     if urlTotal > 0 {
-        alert("链接无效或域名不支持，请使用小红书笔记链接。")
+        alert("链接无效或域名不支持。")
         stop()
     }
     alert("未找到笔记链接。")
@@ -40,35 +40,89 @@ const page = downloadURL(target, {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
     "Accept": "text/html,application/xhtml+xml"
 })
+if !page {
+    alert("链接失效或笔记不可访问。")
+    stop()
+}
 const bytes = base64Encode(page)
 const decoded = base64Decode(bytes)
 const plainFile = setName(decoded, "page.txt", true)
 const html = getText(plainFile)
 const matches = matchText("(?s)window\\.__INITIAL_STATE__\\s*=\\s*(\\x7b.*?\\x7d)\\s*;?\\s*</script>", html)
 const found = count(matches)
-if found == 0 {
-    alert("无法读取笔记数据。")
+if found != 1 {
+    alert("无法解析笔记。")
     stop()
 }
 const rawState = getMatchGroup(matches, 1)
 const jsonState = replaceText("(?<!\\\\)(\":\\s*)undefined(?=\\s*[,\\x7d])", "$1null", rawState, true, true)
 const state = getDictionary(jsonState)
+if !state {
+    alert("无法解析网页。")
+    stop()
+}
 const noteDataValue = getValue(state, "noteData")
+if !noteDataValue {
+    alert("链接失效或笔记不可访问。")
+    stop()
+}
 const noteData = getDictionary(noteDataValue)
 const dataValue = getValue(noteData, "data")
+if !dataValue {
+    alert("链接失效或笔记不可访问。")
+    stop()
+}
 const data = getDictionary(dataValue)
 const noteValue = getValue(data, "noteData")
+if !noteValue {
+    alert("链接失效或笔记不可访问。")
+    stop()
+}
 const note = getDictionary(noteValue)
+const noteID = getValue(note, "noteId")
+const ids = matchText('^[a-fA-F0-9]{24}$', "{noteID}")
+const idCount = count(ids)
+if idCount != 1 {
+    alert("笔记已失效。")
+    stop()
+}
+const actualID = getText(noteID)
+const requested = matchText('(?i)^https://(?:www[.])?xiaohongshu[.]com/(?:explore|discovery/item)/([a-f0-9]{24})', target)
+const requestedCount = count(requested)
+if requestedCount == 1 {
+    const requestedID = getMatchGroup(requested, 1)
+    const expectedID = getText(requestedID)
+    if expectedID != actualID {
+        alert("笔记链接已失效。")
+        stop()
+    }
+}
 const kind = getValue(note, "type")
 const kindText = getText(kind)
 if kindText == "video" {
     const videoValue = getValue(note, "video")
+    if !videoValue {
+        alert("视频资源缺失。")
+        stop()
+    }
     const video = getDictionary(videoValue)
     const mediaValue = getValue(video, "media")
+    if !mediaValue {
+        alert("视频资源缺失。")
+        stop()
+    }
     const media = getDictionary(mediaValue)
     const infoValue = getValue(media, "video")
+    if !infoValue {
+        alert("视频资源缺失。")
+        stop()
+    }
     const info = getDictionary(infoValue)
     const durationValue = getValue(info, "duration")
+    if !durationValue {
+        alert("视频资源缺失。")
+        stop()
+    }
     const duration = getNumbers(durationValue)
     if duration < 1 {
         alert("无法确认视频时长。")
@@ -93,6 +147,10 @@ if kindText == "video" {
         @videoURL = "https://sns-video-bd.xhscdn.com/{@originKey}"
     } else {
         const streamsValue = getValue(media, "stream")
+        if !streamsValue {
+            alert("视频资源缺失。")
+            stop()
+        }
         const streams = getDictionary(streamsValue)
         const codecs = splitText("h264,h265", ",")
         for codec in codecs {
@@ -126,6 +184,10 @@ if kindText == "video" {
         }
     }
     const movie = downloadURL(@videoURL)
+    if !movie {
+        alert("视频下载失败。")
+        stop()
+    }
     const file = setName(movie, "redhanded.mp4", true)
     if @originKey != "" {
         const expected = getValue(info, "md5")
@@ -147,6 +209,10 @@ if kindText == "video" {
         }
     }
     const playback = getImageDetail(file, "Duration")
+    if !playback {
+        alert("无法读取视频。")
+        stop()
+    }
     const actualDuration = ceil(playback)
     if actualDuration != duration {
         alert("视频无法播放或时长不符，未保存。")
@@ -165,91 +231,89 @@ if imageCount == 0 {
     alert("笔记中没有图片。")
     stop()
 }
+@saved = 0
 @position = 0
 for item in images {
     @position += 1
     const image = getDictionary(@item)
     const key = getValue(image, "fileId")
     const keyText = getText(key)
-    const valid = matchText("^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$", keyText)
+    const valid = matchText("^(?!null$|undefined$)[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$", keyText)
     const validCount = count(valid)
-    if validCount != 1 {
-        alert("第{@position}张图片没有可用的原图地址，已停止。")
-        stop()
+    @ready = 0
+    if validCount == 1 {
+        const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
+        const encoded = base64Encode(photo)
+        const signature = matchText("^(/9j/|iVBORw0KGgo|R0lGOD[dl]h|(?-i:UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+]))", encoded)
+        @ready = count(signature)
     }
-    const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
-    const encoded = base64Encode(photo)
-    const signature = matchText("^(/9j/|iVBORw0KGgo|R0lGOD[dl]h|(?-i:UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+]))", encoded)
-    const recognized = count(signature)
-    if recognized == 0 {
-        alert("第{@position}张原图下载失败或格式不支持，已停止。")
-        stop()
-    }
-    const live = getValue(image, "livePhoto")
-    const liveText = getText(live)
-    const liveFlags = matchText("(?i)^(1|true|yes|是)$", liveText)
-    const isLive = count(liveFlags)
-    if isLive == 1 {
-        const streamValue = getValue(image, "stream")
-        const liveStreams = getDictionary(streamValue)
-        @clipURL = ""
-        @clipSize = 0
-        const liveCodecs = splitText("h264,h265", ",")
-        for liveCodec in liveCodecs {
-            const clips = getValue(liveStreams, "{@liveCodec}")
-            for clip in clips {
-                if @clipSize == 0 {
-                    const entry = getDictionary(@clip)
-                    const source = getValue(entry, "masterUrl")
-                    const address = getText(source)
-                    const matchesURL = matchText("^https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/[^?\\s]+[.]mp4(?:[?]\\S*)?$", address)
-                    const foundURL = count(matchesURL)
-                    if foundURL == 1 {
-                        const size = getValue(entry, "size")
-                        @clipSize = getNumbers(size)
-                        @clipURL = replaceText("^http://", "https://", address, true, true)
+    if @ready == 1 {
+        const live = getValue(image, "livePhoto")
+        const liveText = getText(live)
+        const liveFlags = matchText("(?i)^(1|true|yes|是)$", liveText)
+        const isLive = count(liveFlags)
+        if isLive == 1 {
+            const streamValue = getValue(image, "stream")
+            @clipURL = ""
+            @clipSize = 0
+            if streamValue {
+                const liveStreams = getDictionary(streamValue)
+                const liveCodecs = splitText("h264,h265", ",")
+                for liveCodec in liveCodecs {
+                    const clips = getValue(liveStreams, "{@liveCodec}")
+                    for clip in clips {
+                        if @clipSize == 0 {
+                            const entry = getDictionary(@clip)
+                            const source = getValue(entry, "masterUrl")
+                            const address = getText(source)
+                            const matchesURL = matchText("^https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/[^?\\s]+[.]mp4(?:[?]\\S*)?$", address)
+                            const foundURL = count(matchesURL)
+                            if foundURL == 1 {
+                                const size = getValue(entry, "size")
+                                @clipSize = getNumbers(size)
+                                @clipURL = replaceText("^http://", "https://", address, true, true)
+                            }
+                        }
                     }
                 }
             }
+            if @clipSize > 0 {
+                const motion = downloadURL(@clipURL)
+                const motion64 = base64Encode(motion)
+                const clean = replaceText("[=\\s]", "", motion64, true, true)
+                const letters = count(clean, "Characters")
+                const total = letters * 0.75
+                const received = floor(total)
+                if received == @clipSize {
+                    const index = replaceText("^([0-9])$", "0$1", "{@position}", true, true)
+                    const pair = "{noteID}-{index}"
+                    @extension = "jpg"
+                    if encoded beginsWith "iVBOR" {
+                        @extension = "png"
+                    }
+                    if encoded beginsWith "R0lG" {
+                        @extension = "gif"
+                    }
+                    if encoded beginsWith "UklG" {
+                        @extension = "webp"
+                    }
+                    saveFile("{pair}.{@extension}", photo)
+                    saveFile("{pair}.mp4", motion)
+                    @saved += 1
+                }
+            }
+        } else {
+            savePhoto(photo)
+            @saved += 1
         }
-        if @clipSize < 1 {
-            alert("找不到第{@position}张实况照片的视频。")
-            stop()
-        }
-        const motion = downloadURL(@clipURL)
-        const motion64 = base64Encode(motion)
-        const clean = replaceText("[=\\s]", "", motion64, true, true)
-        const letters = count(clean, "Characters")
-        const total = letters * 0.75
-        const received = floor(total)
-        if received != @clipSize {
-            alert("第{@position}张实况照片的视频不完整。")
-            stop()
-        }
-        const noteID = getValue(note, "noteId")
-        const ids = matchText("^[a-fA-F0-9]+$", "{noteID}")
-        const idCount = count(ids)
-        if idCount != 1 {
-            alert("无法识别笔记编号。")
-            stop()
-        }
-        const index = replaceText("^([0-9])$", "0$1", "{@position}", true, true)
-        const pair = "{noteID}-{index}"
-        @extension = "jpg"
-        if encoded beginsWith "iVBOR" {
-            @extension = "png"
-        }
-        if encoded beginsWith "R0lG" {
-            @extension = "gif"
-        }
-        if encoded beginsWith "UklG" {
-            @extension = "webp"
-        }
-        saveFile("{pair}.{@extension}", photo)
-        saveFile("{pair}.mp4", motion)
-    } else {
-        savePhoto(photo)
     }
     nothing()
+}
+if @saved == 0 {
+    alert("全部下载失败。")
+} else {
+    if @saved < imageCount {
+        alert("部分失败，已保存{@saved}/{imageCount}项。")
+    }
 }
 stop()
