@@ -8,16 +8,34 @@
 #define name redhanded-photo
 #define inputs text, url
 #define from sharesheet
-#define noinput stopwith "请分享一条小红书笔记链接。"
+#define noinput getclipboard
 const inputText = getText(ShortcutInput)
-const links = matchText("https://(?:xhslink[.](?:cn|com)/o/|www[.]xiaohongshu[.]com/(?:explore|discovery/item)/)[^\\s，。<>]+", inputText)
+const content = matchText('^\s*\S', inputText)
+const contentCount = count(content)
+if contentCount == 0 {
+    alert("请分享或复制小红书笔记链接。")
+    stop()
+}
+const links = matchText('(?i)(?<![a-z0-9_/?=&])https?://(?:xhslink[.](?:cn|com)/(?:[ao]/)?[a-z0-9_-]{4,}|(?:www[.])?xiaohongshu[.]com/(?:explore|discovery/item)/[a-f0-9]{24})/?(?:[?][a-z0-9_~%+&=./:?-]+)?(?=$|[\s#，。；！？、【】（）<>《》“”‘’\x22\x27\]),.!;])', inputText)
 const linkCount = count(links)
-if linkCount != 1 {
-    alert("请选择一条小红书笔记链接。")
+if linkCount == 0 {
+    const urlsInText = matchText("(?i)https?://", inputText)
+    const urlTotal = count(urlsInText)
+    if urlTotal > 0 {
+        alert("链接无效或域名不支持，请使用小红书笔记链接。")
+        stop()
+    }
+    alert("未找到笔记链接。")
+    stop()
+}
+if linkCount > 1 {
+    alert("请一次只分享一条笔记。")
     stop()
 }
 const link = getFirstItem(links)
-const target = getText(link)
+const linkText = getText(link)
+const secure = replaceText("(?i)^http://", "https://", linkText, true, true)
+const target = replaceText("[.]+$", "", secure, true, true)
 const page = downloadURL(target, {
     "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1",
     "Accept": "text/html,application/xhtml+xml"
