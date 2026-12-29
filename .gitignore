@@ -9,6 +9,7 @@
 !/tests/
 /tests/*
 !/tests/test_extract.py
+!/tests/test_shortcut.py
 
 .DS_Store
 .AppleDouble

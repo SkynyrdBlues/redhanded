@@ -5,7 +5,7 @@
 #include 'actions/web'
 #include 'actions/text'
 #include 'actions/crypto'
-#define name redhanded-photo
+#define name redhanded
 #define inputs text, url
 #define from sharesheet
 #define noinput getclipboard
@@ -86,17 +86,18 @@ if idCount != 1 {
     alert("笔记已失效。")
     stop()
 }
-const actualID = getText(noteID)
 const requested = matchText('(?i)^https://(?:www[.])?xiaohongshu[.]com/(?:explore|discovery/item)/([a-f0-9]{24})', target)
 const requestedCount = count(requested)
 if requestedCount == 1 {
     const requestedID = getMatchGroup(requested, 1)
     const expectedID = getText(requestedID)
-    if expectedID != actualID {
+    if expectedID != "{noteID}" {
         alert("笔记链接已失效。")
         stop()
     }
 }
+const codecs = splitText("h264,h265", ",")
+const streamPattern = "^mp4/(h264|h265|hevc)/https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/(?![^?]*(?:preview|cover|trailer|sample))[^?\\s]+[.]mp4(?:[?]\\S*)?$"
 const kind = getValue(note, "type")
 const kindText = getText(kind)
 if kindText == "video" {
@@ -152,7 +153,6 @@ if kindText == "video" {
             stop()
         }
         const streams = getDictionary(streamsValue)
-        const codecs = splitText("h264,h265", ",")
         for codec in codecs {
             const tracks = getValue(streams, "{@codec}")
             for track in tracks {
@@ -162,7 +162,7 @@ if kindText == "video" {
                     const encoding = getValue(stream, "videoCodec")
                     const master = getValue(stream, "masterUrl")
                     const candidate = getText(master)
-                    const validStream = matchText("^mp4/(h264|h265|hevc)/https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/(?![^?]*(?:preview|cover|trailer|sample))[^?\\s]+[.]mp4(?:[?]\\S*)?$", "{format}/{encoding}/{candidate}")
+                    const validStream = matchText("{streamPattern}", "{format}/{encoding}/{candidate}")
                     const validTracks = count(validStream)
                     if validTracks == 1 {
                         const ms = getValue(stream, "videoDuration")
@@ -232,9 +232,11 @@ if imageCount == 0 {
     stop()
 }
 @saved = 0
+@failed = ""
 @position = 0
 for item in images {
     @position += 1
+    @complete = 0
     const image = getDictionary(@item)
     const key = getValue(image, "fileId")
     const keyText = getText(key)
@@ -244,7 +246,7 @@ for item in images {
     if validCount == 1 {
         const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
         const encoded = base64Encode(photo)
-        const signature = matchText("^(/9j/|iVBORw0KGgo|R0lGOD[dl]h|(?-i:UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+]))", encoded)
+        const signature = matchText("^(?-i:/9j/|iVBORw0KGgo|R0lGOD[dl]h|UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+])", encoded)
         @ready = count(signature)
     }
     if @ready == 1 {
@@ -258,15 +260,16 @@ for item in images {
             @clipSize = 0
             if streamValue {
                 const liveStreams = getDictionary(streamValue)
-                const liveCodecs = splitText("h264,h265", ",")
-                for liveCodec in liveCodecs {
+                for liveCodec in codecs {
                     const clips = getValue(liveStreams, "{@liveCodec}")
                     for clip in clips {
                         if @clipSize == 0 {
                             const entry = getDictionary(@clip)
                             const source = getValue(entry, "masterUrl")
                             const address = getText(source)
-                            const matchesURL = matchText("^https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/[^?\\s]+[.]mp4(?:[?]\\S*)?$", address)
+                            const clipFormat = getValue(entry, "format")
+                            const clipCodec = getValue(entry, "videoCodec")
+                            const matchesURL = matchText("{streamPattern}", "{clipFormat}/{clipCodec}/{address}")
                             const foundURL = count(matchesURL)
                             if foundURL == 1 {
                                 const size = getValue(entry, "size")
@@ -281,10 +284,12 @@ for item in images {
                 const motion = downloadURL(@clipURL)
                 const motion64 = base64Encode(motion)
                 const clean = replaceText("[=\\s]", "", motion64, true, true)
+                const ftyp = matchText('^.{5}(?-i:[GWm2]Z0eX[A-D])', clean)
+                const headerCount = count(ftyp)
                 const letters = count(clean, "Characters")
                 const total = letters * 0.75
                 const received = floor(total)
-                if received == @clipSize {
+                if received == @clipSize && headerCount == 1 {
                     const index = replaceText("^([0-9])$", "0$1", "{@position}", true, true)
                     const pair = "{noteID}-{index}"
                     @extension = "jpg"
@@ -299,21 +304,27 @@ for item in images {
                     }
                     saveFile("{pair}.{@extension}", photo)
                     saveFile("{pair}.mp4", motion)
-                    @saved += 1
+                    @complete = 1
                 }
             }
         } else {
             savePhoto(photo)
-            @saved += 1
+            @complete = 1
         }
+    }
+    if @complete == 1 {
+        @saved += 1
+    } else {
+        @failed += "{@position} "
     }
     nothing()
 }
 if @saved == 0 {
-    alert("全部下载失败。")
+    alert("下载失败，未保存完整资源。")
 } else {
     if @saved < imageCount {
-        alert("部分失败，已保存{@saved}/{imageCount}项。")
+        const failedItems = trimWhitespace("{@failed}")
+        alert("已保存{@saved}/{imageCount}项，失败序号：{failedItems}")
     }
 }
 stop()
