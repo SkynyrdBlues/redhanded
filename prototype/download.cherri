@@ -98,6 +98,7 @@ if requestedCount == 1 {
 }
 const codecs = splitText("h264,h265", ",")
 const streamPattern = "^mp4/(h264|h265|hevc)/https?://[a-zA-Z0-9-]+[.]xhscdn[.]com/stream/(?![^?]*(?:preview|cover|trailer|sample))[^?\\s]+[.]mp4(?:[?]\\S*)?$"
+const mp4Header = '^(?-i:AAA(?!A[A-D])..[GWm2]Z0eX[A-D].{11})'
 const kind = getValue(note, "type")
 const kindText = getText(kind)
 if kindText == "video" {
@@ -200,6 +201,12 @@ if kindText == "video" {
     } else {
         const data64 = base64Encode(file)
         const payload = replaceText("[=\\s]", "", data64, true, true)
+        const movieHeader = matchText("{mp4Header}", payload)
+        const movieMatches = count(movieHeader)
+        if movieMatches != 1 {
+            alert("视频格式无效。")
+            stop()
+        }
         const chars = count(payload, "Characters")
         const bytesTotal = chars * 0.75
         const actualSize = floor(bytesTotal)
@@ -242,14 +249,27 @@ for item in images {
     const keyText = getText(key)
     const valid = matchText("^(?!null$|undefined$)[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$", keyText)
     const validCount = count(valid)
-    @ready = 0
+    @imageWidth = 0
     if validCount == 1 {
         const photo = downloadURL("https://ci.xiaohongshu.com/{keyText}")
-        const encoded = base64Encode(photo)
-        const signature = matchText("^(?-i:/9j/|iVBORw0KGgo|R0lGOD[dl]h|UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+])", encoded)
-        @ready = count(signature)
+        if photo {
+            const encoded = base64Encode(photo)
+            const signature = matchText('^(?=.{32})(?-i:/9j/|iVBORw0KGgo|R0lGOD[dl]h|UklGR[g-v]....[BFJNRVZdhlptx159]XRUJQVlA4WAoAAAA[CGKOSWaeimquy26+])', encoded)
+            const recognized = count(signature)
+            if recognized == 1 {
+                const detected = getImages(photo)
+                const detectedCount = count(detected)
+                if detectedCount > 0 {
+                    const firstImage = getFirstItem(detected)
+                    const width = getImageDetail(firstImage, "Width")
+                    if width {
+                        @imageWidth = getNumbers(width)
+                    }
+                }
+            }
+        }
     }
-    if @ready == 1 {
+    if @imageWidth > 0 {
         const live = getValue(image, "livePhoto")
         const liveText = getText(live)
         const liveFlags = matchText("(?i)^(1|true|yes|是)$", liveText)
@@ -282,14 +302,24 @@ for item in images {
             }
             if @clipSize > 0 {
                 const motion = downloadURL(@clipURL)
-                const motion64 = base64Encode(motion)
-                const clean = replaceText("[=\\s]", "", motion64, true, true)
-                const ftyp = matchText('^.{5}(?-i:[GWm2]Z0eX[A-D])', clean)
-                const headerCount = count(ftyp)
-                const letters = count(clean, "Characters")
-                const total = letters * 0.75
-                const received = floor(total)
-                if received == @clipSize && headerCount == 1 {
+                @playable = 0
+                if motion {
+                    const motion64 = base64Encode(motion)
+                    const clean = replaceText("[=\\s]", "", motion64, true, true)
+                    const ftyp = matchText("{mp4Header}", clean)
+                    const headerCount = count(ftyp)
+                    const letters = count(clean, "Characters")
+                    const total = letters * 0.75
+                    const received = floor(total)
+                    if received == @clipSize && headerCount == 1 {
+                        const clipFile = setName(motion, "motion.mp4", true)
+                        const clipDuration = getImageDetail(clipFile, "Duration")
+                        if clipDuration {
+                            @playable = ceil(clipDuration)
+                        }
+                    }
+                }
+                if @playable > 0 {
                     const index = replaceText("^([0-9])$", "0$1", "{@position}", true, true)
                     const pair = "{noteID}-{index}"
                     @extension = "jpg"
